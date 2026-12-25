@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolarGuard | AI Solar Panel Maintenance Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+    .dropzone-active { border-color: #2563eb; background-color: #eff6ff; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364 6.364l-1.414-1.414M7.05 7.05L5.636 5.636m12.728 0l-1.414 1.414M7.05 16.95l-1.414 1.414M12 8a4 4 0 100 8 4 4 0 000-8z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-extrabold tracking-tight">SolarGuard</h1>
+            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">UN SDG 7</span>
+          </div>
+          <p class="text-xs text-slate-400">AI Solar Panel Dirt Detection &amp; Maintenance Prioritization</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div id="api-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+          <span id="api-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="api-status-text">Checking API...</span>
+        </div>
+        <button id="btn-refresh-all" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+          Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main content -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+
+    <!-- Alert -->
+    <div id="alert-banner" class="hidden rounded-xl border px-4 py-3 text-sm flex items-center justify-between">
+      <span id="alert-message"></span>
+      <button id="alert-close" type="button" class="text-xs font-semibold underline ml-4">Dismiss</button>
+    </div>
+
+    <!-- Summary cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Inspected</p>
+        <p id="kpi-total" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+        <p class="text-xs text-slate-400 mt-1">Active records in queue</p>
+      </div>
+      <div class="bg-white rounded-xl border border-rose-200 p-4 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-rose-600">High Priority</p>
+        <p id="kpi-high" class="text-3xl font-extrabold text-rose-600 mt-1">0</p>
+        <p class="text-xs text-slate-400 mt-1">Score &ge; 0.40 (Immediate)</p>
+      </div>
+      <div class="bg-white rounded-xl border border-amber-200 p-4 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-amber-600">Medium Priority</p>
+        <p id="kpi-medium" class="text-3xl font-extrabold text-amber-600 mt-1">0</p>
+        <p class="text-xs text-slate-400 mt-1">0.15 &le; Score &lt; 0.40</p>
+      </div>
+      <div class="bg-white rounded-xl border border-emerald-200 p-4 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-600">Low Priority</p>
+        <p id="kpi-low" class="text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+        <p class="text-xs text-slate-400 mt-1">Score &lt; 0.15 (Normal)</p>
+      </div>
+    </section>
+
+    <!-- Upload and results -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Upload -->
+      <div class="lg:col-span-4 space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-slate-900">Inspect Solar Panel</h2>
+            <span class="text-[11px] font-mono-code text-slate-400">Max 15 MB</span>
+          </div>
+
+          <div id="dropzone" class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center cursor-pointer hover:border-blue-500 hover:bg-slate-50 transition">
+            <input id="file-input" type="file" accept="image/*" class="hidden" />
+            <svg class="w-10 h-10 text-slate-400 mx-auto mb-2" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+            <p class="text-sm font-semibold text-slate-700">Drop panel photo here or click to browse</p>
+            <p class="text-xs text-slate-400 mt-1">Supports JPG, PNG, WEBP (EXIF auto-rotated)</p>
+          </div>
+
+          <div id="selected-file-bar" class="hidden mt-4 p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p id="selected-file-name" class="text-xs font-semibold text-slate-800 truncate"></p>
+              <p id="selected-file-size" class="text-[11px] text-slate-500"></p>
+            </div>
+            <button id="btn-clear-file" type="button" class="text-xs text-rose-600 hover:underline font-medium shrink-0">Remove</button>
+          </div>
+
+          <button id="btn-inspect" type="button" disabled class="mt-4 w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm transition flex items-center justify-center gap-2">
+            <span id="inspect-spinner" class="hidden w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+            <span id="inspect-btn-text">Run YOLOv8 Inspection</span>
+          </button>
+        </div>
+
+        <!-- Chart -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-slate-900">Defect Instance Distribution</h2>
+            <span class="text-[11px] text-slate-400">Across Queue</span>
+          </div>
+          <div class="h-56 relative">
+            <canvas id="defect-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result viewer -->
+      <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Inspection Diagnostics &amp; Visual Verification</h2>
+            <p id="active-meta" class="text-xs text-slate-500 mt-0.5">Upload a photo or select a record from the priority queue below.</p>
+          </div>
+          <a id="btn-open-full" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition">
+            Open Full Annotated Image &nearr;
+          </a>
+        </div>
+
+        <!-- No result -->
+        <div id="result-empty" class="flex-1 flex flex-col items-center justify-center py-16 text-center text-slate-400">
+          <svg class="w-12 h-12 mb-3 text-slate-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z" />
+          </svg>
+          <p class="text-sm font-medium text-slate-500">No inspection selected yet</p>
+          <p class="text-xs mt-1">Run an inspection on the left to view YOLOv8 bounding boxes and exact sweep-line severity metrics.</p>
+        </div>
+
+        <!-- Result -->
+        <div id="result-content" class="hidden space-y-5 pt-4">
+
+          <!-- Priority and score -->
+          <div id="priority-banner" class="rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="res-priority-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide"></span>
+                <span id="res-inspection-id" class="text-xs font-mono-code text-slate-500"></span>
+              </div>
+              <p id="res-recommendation" class="text-sm font-semibold text-slate-800 mt-1.5"></p>
+            </div>
+            <div class="flex items-center gap-5 shrink-0">
+              <div class="text-right">
+                <p class="text-[11px] uppercase font-semibold text-slate-500">Raw Score</p>
+                <p id="res-raw-score" class="text-xl font-extrabold font-mono-code text-slate-900">0.0000</p>
+              </div>
+              <div class="text-right">
+                <p class="text-[11px] uppercase font-semibold text-slate-500">Normalized</p>
+                <p id="res-norm-score" class="text-xl font-extrabold font-mono-code text-slate-900">0.0000</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Images -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-xl border border-slate-200 bg-slate-950/5 overflow-hidden">
+              <div class="px-3 py-2 bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600">Original Upload Preview</div>
+              <div class="h-64 flex items-center justify-center bg-slate-900/5 p-2">
+                <img id="img-original" alt="Original solar panel" class="max-h-full max-w-full object-contain rounded hidden" />
+                <span id="img-original-placeholder" class="text-xs text-slate-400">Original preview available for current session uploads</span>
+              </div>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-slate-950/5 overflow-hidden">
+              <div class="px-3 py-2 bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600">YOLOv8 Annotated Output</div>
+              <div class="h-64 flex items-center justify-center bg-slate-900/5 p-2">
+                <img id="img-annotated" alt="Annotated solar panel detections" class="max-h-full max-w-full object-contain rounded" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Class breakdown -->
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Class Severity Breakdown (Exact Sweep-Line Union)</h3>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th class="px-3 py-2 font-semibold">Defect Class</th>
+                    <th class="px-3 py-2 font-semibold">Instances</th>
+                    <th class="px-3 py-2 font-semibold">Union Coverage</th>
+                    <th class="px-3 py-2 font-semibold">Class Score</th>
+                    <th class="px-3 py-2 font-semibold">Band</th>
+                  </tr>
+                </thead>
+                <tbody id="class-breakdown-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Detections -->
+          <details class="border border-slate-200 rounded-xl overflow-hidden">
+            <summary class="px-3 py-2.5 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer hover:bg-slate-100 select-none">
+              View Individual Bounding-Box Detections (<span id="det-count">0</span>)
+            </summary>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-white text-slate-500 border-y border-slate-200">
+                  <tr>
+                    <th class="px-3 py-2 font-semibold">Class</th>
+                    <th class="px-3 py-2 font-semibold">Confidence</th>
+                    <th class="px-3 py-2 font-semibold">Coverage</th>
+                    <th class="px-3 py-2 font-semibold">Weight</th>
+                    <th class="px-3 py-2 font-semibold">BBox [x1, y1, x2, y2]</th>
+                  </tr>
+                </thead>
+                <tbody id="detections-body" class="divide-y divide-slate-100 font-mono-code"></tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Priority queue -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Ranked Maintenance Priority Queue</h2>
+          <p class="text-xs text-slate-500">Sorted descending by worst-class severity score. Click any row to inspect.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="filter-group" class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-semibold">
+            <button data-filter="" class="filter-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-sm">All</button>
+            <button data-filter="High" class="filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900">High</button>
+            <button data-filter="Medium" class="filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900">Medium</button>
+            <button data-filter="Low" class="filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900">Low</button>
+          </div>
+          <button id="btn-clear-queue" type="button" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition">
+            Clear Queue
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto mt-3">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 text-slate-600 border-y border-slate-200">
+            <tr>
+              <th class="px-3 py-2.5 font-semibold">Rank</th>
+              <th class="px-3 py-2.5 font-semibold">Inspection ID</th>
+              <th class="px-3 py-2.5 font-semibold">Filename</th>
+              <th class="px-3 py-2.5 font-semibold">Priority</th>
+              <th class="px-3 py-2.5 font-semibold">Raw Score</th>
+              <th class="px-3 py-2.5 font-semibold">Detections</th>
+              <th class="px-3 py-2.5 font-semibold">Timestamp (UTC)</th>
+            </tr>
+          </thead>
+          <tbody id="queue-body" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="7" class="px-3 py-8 text-center text-slate-400">No inspections in queue yet.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-400">
+    SolarGuard Decision-Support System &middot; FastAPI + YOLOv8n + Exact Sweep-Line Union Coverage
+  </footer>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+    const MAX_FILE_BYTES = 15 * 1024 * 1024;
+
+    let selectedFile = null;
+    let activeFilter = "";
+    const localPreviews = new Map();
+    let defectChart = null;
+
+    const els = {
+      statusDot: document.getElementById("api-status-dot"),
+      statusText: document.getElementById("api-status-text"),
+      alertBanner: document.getElementById("alert-banner"),
+      alertMessage: document.getElementById("alert-message"),
+      alertClose: document.getElementById("alert-close"),
+      kpiTotal: document.getElementById("kpi-total"),
+      kpiHigh: document.getElementById("kpi-high"),
+      kpiMedium: document.getElementById("kpi-medium"),
+      kpiLow: document.getElementById("kpi-low"),
+      dropzone: document.getElementById("dropzone"),
+      fileInput: document.getElementById("file-input"),
+      selectedFileBar: document.getElementById("selected-file-bar"),
+      selectedFileName: document.getElementById("selected-file-name"),
+      selectedFileSize: document.getElementById("selected-file-size"),
+      btnClearFile: document.getElementById("btn-clear-file"),
+      btnInspect: document.getElementById("btn-inspect"),
+      inspectSpinner: document.getElementById("inspect-spinner"),
+      inspectBtnText: document.getElementById("inspect-btn-text"),
+      btnRefreshAll: document.getElementById("btn-refresh-all"),
+      btnClearQueue: document.getElementById("btn-clear-queue"),
+      activeMeta: document.getElementById("active-meta"),
+      btnOpenFull: document.getElementById("btn-open-full"),
+      resultEmpty: document.getElementById("result-empty"),
+      resultContent: document.getElementById("result-content"),
+      priorityBanner: document.getElementById("priority-banner"),
+      resPriorityBadge: document.getElementById("res-priority-badge"),
+      resInspectionId: document.getElementById("res-inspection-id"),
+      resRecommendation: document.getElementById("res-recommendation"),
+      resRawScore: document.getElementById("res-raw-score"),
+      resNormScore: document.getElementById("res-norm-score"),
+      imgOriginal: document.getElementById("img-original"),
+      imgOriginalPlaceholder: document.getElementById("img-original-placeholder"),
+      imgAnnotated: document.getElementById("img-annotated"),
+      classBreakdownBody: document.getElementById("class-breakdown-body"),
+      detCount: document.getElementById("det-count"),
+      detectionsBody: document.getElementById("detections-body"),
+      queueBody: document.getElementById("queue-body"),
+    };
+
+    function showAlert(msg, type = "error") {
+      els.alertMessage.textContent = msg;
+      els.alertBanner.className = type === "error"
+        ? "rounded-xl border border-rose-200 bg-rose-50 text-rose-800 px-4 py-3 text-sm flex items-center justify-between"
+        : "rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 px-4 py-3 text-sm flex items-center justify-between";
+    }
+
+    function hideAlert() {
+      els.alertBanner.classList.add("hidden");
+    }
+
+    // Show text as text, not HTML
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function badgeClasses(level) {
+      if (level === "High") return "bg-rose-100 text-rose-700 border border-rose-200";
+      if (level === "Medium") return "bg-amber-100 text-amber-800 border border-amber-200";
+      return "bg-emerald-100 text-emerald-700 border border-emerald-200";
+    }
+
+    function bannerClasses(level) {
+      if (level === "High") return "rounded-xl border border-rose-200 bg-rose-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+      if (level === "Medium") return "rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+      return "rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API_BASE}/`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        els.statusDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+        els.statusText.textContent = `API Online (${data.classes ? data.classes.length : 5} classes)`;
+      } catch {
+        els.statusDot.className = "w-2 h-2 rounded-full bg-rose-500";
+        els.statusText.textContent = "API Offline";
+      }
+    }
+
+    function handleFileSelect(file) {
+      hideAlert();
+      if (!file) return;
+      if (!file.type || !file.type.startsWith("image/")) {
+        showAlert("Please select a valid image file (JPG, PNG, WEBP).");
+        return;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        showAlert("File exceeds the 15 MB upload limit enforced by the backend.");
+        return;
+      }
+      selectedFile = file;
+      els.selectedFileName.textContent = file.name;
+      els.selectedFileSize.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+      els.selectedFileBar.classList.remove("hidden");
+      els.btnInspect.disabled = false;
+    }
+
+    function clearSelectedFile() {
+      selectedFile = null;
+      els.fileInput.value = "";
+      els.selectedFileBar.classList.add("hidden");
+      els.btnInspect.disabled = true;
+    }
+
+    function renderInspection(record) {
+      els.resultEmpty.classList.add("hidden");
+      els.resultContent.classList.remove("hidden");
+
+      const fullAnnotatedUrl = `${API_BASE}${record.annotated_image_url}`;
+      els.activeMeta.textContent = `${record.filename} • Inspected ${new Date(record.timestamp).toLocaleString()}`;
+      els.btnOpenFull.href = fullAnnotatedUrl;
+      els.btnOpenFull.classList.remove("hidden");
+
+      els.priorityBanner.className = bannerClasses(record.priority_level);
+      els.resPriorityBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide ${badgeClasses(record.priority_level)}`;
+      els.resPriorityBadge.textContent = `${record.priority_level} Priority`;
+      els.resInspectionId.textContent = record.inspection_id;
+      els.resRecommendation.textContent = record.recommendation;
+      els.resRawScore.textContent = Number(record.raw_severity_score).toFixed(4);
+      els.resNormScore.textContent = Number(record.normalized_severity_score).toFixed(4);
+
+      const previewUrl = localPreviews.get(record.inspection_id);
+      if (previewUrl) {
+        els.imgOriginal.src = previewUrl;
+        els.imgOriginal.classList.remove("hidden");
+        els.imgOriginalPlaceholder.classList.add("hidden");
+      } else {
+        els.imgOriginal.classList.add("hidden");
+        els.imgOriginalPlaceholder.classList.remove("hidden");
+      }
+      els.imgAnnotated.src = fullAnnotatedUrl;
+
+      if (!record.class_breakdown || record.class_breakdown.length === 0) {
+        els.classBreakdownBody.innerHTML = `<tr><td colspan="5" class="px-3 py-4 text-center text-emerald-700 font-medium">No penalty-bearing defects detected (Clean panel).</td></tr>`;
+      } else {
+        els.classBreakdownBody.innerHTML = record.class_breakdown.map(c => `
+          <tr>
+            <td class="px-3 py-2 font-semibold text-slate-800">${c.class_name}</td>
+            <td class="px-3 py-2">${c.instances}</td>
+            <td class="px-3 py-2 font-mono-code">${(c.coverage_ratio * 100).toFixed(2)}%</td>
+            <td class="px-3 py-2 font-mono-code font-semibold">${Number(c.score).toFixed(4)}</td>
+            <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeClasses(c.severity)}">${c.severity}</span></td>
+          </tr>
+        `).join("");
+      }
+
+      const dets = record.detections || [];
+      els.detCount.textContent = dets.length;
+      els.detectionsBody.innerHTML = dets.length === 0
+        ? `<tr><td colspan="5" class="px-3 py-4 text-center text-slate-400">No detections returned.</td></tr>`
+        : dets.map(d => `
+          <tr>
+            <td class="px-3 py-2 font-sans font-medium text-slate-800">${d.class_name}</td>
+            <td class="px-3 py-2">${(d.confidence * 100).toFixed(1)}%</td>
+            <td class="px-3 py-2">${(d.coverage_ratio * 100).toFixed(2)}%</td>
+            <td class="px-3 py-2">${d.weight}</td>
+            <td class="px-3 py-2 text-slate-500">[${d.bbox.join(", ")}]</td>
+          </tr>
+        `).join("");
+    }
+
+    function updateChart(records) {
+      const counts = {
+        "Bird Droppings": 0,
+        "Mud Stains": 0,
+        "Leaf Debris": 0,
+        "Dust Accumulation": 0,
+        "Clean": 0
+      };
+      records.forEach(r => {
+        (r.detections || []).forEach(d => {
+          if (counts[d.class_name] !== undefined) counts[d.class_name] += 1;
+        });
+      });
+
+      const labels = Object.keys(counts);
+      const values = Object.values(counts);
+      const colors = ["#e11d48", "#d97706", "#ea580c", "#ca8a04", "#10b981"];
+
+      if (defectChart) {
+        defectChart.data.datasets[0].data = values;
+        defectChart.update();
+        return;
+      }
+
+      const ctx = document.getElementById("defect-chart").getContext("2d");
+      defectChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [{
+            label: "Detected Instances",
+            data: values,
+            backgroundColor: colors,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0 } },
+            x: { ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    async function loadQueue() {
+      try {
+        const allRes = await fetch(`${API_BASE}/api/priorities`);
+        if (!allRes.ok) throw new Error(`HTTP ${allRes.status}`);
+        const allData = await allRes.json();
+        const allRecords = allData.priority_queue || [];
+
+        els.kpiTotal.textContent = allRecords.length;
+        els.kpiHigh.textContent = allRecords.filter(r => r.priority_level === "High").length;
+        els.kpiMedium.textContent = allRecords.filter(r => r.priority_level === "Medium").length;
+        els.kpiLow.textContent = allRecords.filter(r => r.priority_level === "Low").length;
+        updateChart(allRecords);
+
+        const url = activeFilter
+          ? `${API_BASE}/api/priorities?priority_filter=${encodeURIComponent(activeFilter)}`
+          : `${API_BASE}/api/priorities`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const rows = data.priority_queue || [];
+
+        if (rows.length === 0) {
+          els.queueBody.innerHTML = `<tr><td colspan="7" class="px-3 py-8 text-center text-slate-400">No records match this filter.</td></tr>`;
+          return;
+        }
+
+        els.queueBody.innerHTML = rows.map((r, idx) => `
+          <tr data-id="${r.inspection_id}" class="hover:bg-blue-50/60 cursor-pointer transition">
+            <td class="px-3 py-2.5 font-bold text-slate-500">#${idx + 1}</td>
+            <td class="px-3 py-2.5 font-mono-code font-semibold text-blue-700">${r.inspection_id}</td>
+            <td class="px-3 py-2.5 font-medium text-slate-800 max-w-xs truncate">${escapeHtml(r.filename)}</td>
+            <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeClasses(r.priority_level)}">${r.priority_level}</span></td>
+            <td class="px-3 py-2.5 font-mono-code font-semibold">${Number(r.raw_severity_score).toFixed(4)}</td>
+            <td class="px-3 py-2.5">${(r.detections || []).length}</td>
+            <td class="px-3 py-2.5 text-slate-500 font-mono-code">${r.timestamp.replace("T", " ").slice(0, 19)}</td>
+          </tr>
+        `).join("");
+
+        els.queueBody.querySelectorAll("tr[data-id]").forEach(tr => {
+          tr.addEventListener("click", () => {
+            const match = rows.find(x => x.inspection_id === tr.dataset.id);
+            if (match) renderInspection(match);
+          });
+        });
+      } catch (err) {
+        showAlert(`Failed to load priority queue. Is FastAPI running at ${API_BASE}?`);
+      }
+    }
+
+    async function runInspection() {
+      if (!selectedFile) return;
+      hideAlert();
+      els.btnInspect.disabled = true;
+      els.inspectSpinner.classList.remove("hidden");
+      els.inspectBtnText.textContent = "Running YOLOv8 Inference...";
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      const previewUrl = URL.createObjectURL(selectedFile);
+
+      try {
+        const res = await fetch(`${API_BASE}/api/inspect`, { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+        localPreviews.set(data.inspection_id, previewUrl);
+        renderInspection(data);
+        clearSelectedFile();
+        await loadQueue();
+        showAlert(`Inspection ${data.inspection_id} completed (${data.priority_level} Priority).`, "success");
+      } catch (err) {
+        showAlert(`Inspection failed: ${err.message}`);
+        els.btnInspect.disabled = false;
+      } finally {
+        els.inspectSpinner.classList.add("hidden");
+        els.inspectBtnText.textContent = "Run YOLOv8 Inspection";
+      }
+    }
+
+    async function clearQueue() {
+      if (!confirm("Clear all inspection records and delete saved annotated images from the server?")) return;
+      hideAlert();
+      try {
+        const res = await fetch(`${API_BASE}/api/priorities/clear`, { method: "DELETE" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        localPreviews.clear();
+        els.resultContent.classList.add("hidden");
+        els.resultEmpty.classList.remove("hidden");
+        els.btnOpenFull.classList.add("hidden");
+        els.activeMeta.textContent = "Upload a photo or select a record from the priority queue below.";
+        await loadQueue();
+        showAlert("Maintenance priority queue and annotated images cleared.", "success");
+      } catch (err) {
+        showAlert(`Failed to clear queue: ${err.message}`);
+      }
+    }
+
+    // Events
+    els.alertClose.addEventListener("click", hideAlert);
+    els.dropzone.addEventListener("click", () => els.fileInput.click());
+    els.fileInput.addEventListener("change", e => handleFileSelect(e.target.files[0]));
+    els.dropzone.addEventListener("dragover", e => { e.preventDefault(); els.dropzone.classList.add("dropzone-active"); });
+    els.dropzone.addEventListener("dragleave", () => els.dropzone.classList.remove("dropzone-active"));
+    els.dropzone.addEventListener("drop", e => {
+      e.preventDefault();
+      els.dropzone.classList.remove("dropzone-active");
+      handleFileSelect(e.dataTransfer.files[0]);
+    });
+    els.btnClearFile.addEventListener("click", clearSelectedFile);
+    els.btnInspect.addEventListener("click", runInspection);
+    els.btnClearQueue.addEventListener("click", clearQueue);
+    els.btnRefreshAll.addEventListener("click", () => { checkHealth(); loadQueue(); });
+
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeFilter = btn.dataset.filter;
+        document.querySelectorAll(".filter-btn").forEach(b => {
+          b.className = "filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900";
+        });
+        btn.className = "filter-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-sm";
+        loadQueue();
+      });
+    });
+
+    // Start
+    checkHealth();
+    loadQueue();
+  </script>
+</body>
+</html>
